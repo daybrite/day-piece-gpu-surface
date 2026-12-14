@@ -202,6 +202,9 @@ finished frame to its `FrameSink` as BGRA pixels in memory. `WgpuSurface` does t
   layered on top of it, so the demo's hint does not show there, and Day's screenshots, which use
   `QWidget::grab`, show the surface as an empty area. Qt on Wayland is not supported; run Qt
   apps on X11 (`QT_QPA_PLATFORM=xcb`).
+- `Gpu::request` fails in the iOS Simulator with `Error::Simulator`. wgpu 31.0.1 aborts the app
+  when it opens a Metal device there; the fix is merged upstream and waits for a wgpu release.
+  Run on a device meanwhile.
 - On the web, the browser paces frames. Safari ran the demo at 60 fps on a 120 Hz display where
   the native app runs at 120. A browser without WebGPU gets no surface.
 

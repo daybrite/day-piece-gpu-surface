@@ -31,7 +31,16 @@ struct Hud {
     fps: Signal<i64>,
     idle: Signal<bool>,
     paused: Signal<bool>,
-    failed: Signal<bool>,
+    failed: Signal<Option<Failure>>,
+}
+
+/// Why the galaxy cannot draw, for the message over the surface.
+#[derive(Clone, Copy, PartialEq)]
+enum Failure {
+    /// No adapter, no device, or no surface.
+    NoGpu,
+    /// A device that cannot run the galaxy's compute passes.
+    NoCompute,
 }
 
 /// The surface's handler: the galaxy, its swap chain, and the input layer.
@@ -97,6 +106,13 @@ impl GalaxyView {
     /// while it was on its way gets its swap chain now.
     fn gpu_ready(&mut self, gpu: Result<Gpu, Error>) {
         match gpu {
+            Ok(gpu) if !Galaxy::supported(&gpu) => {
+                eprintln!(
+                    "galaxy: {} cannot run compute shaders",
+                    gpu.adapter.get_info().name
+                );
+                self.hud.failed.set(Some(Failure::NoCompute));
+            }
             Ok(gpu) => {
                 self.gpu = Some(gpu);
                 if let Some((target, size)) = self.pending.take() {
@@ -105,7 +121,7 @@ impl GalaxyView {
             }
             Err(e) => {
                 eprintln!("galaxy: {e}");
-                self.hud.failed.set(true);
+                self.hud.failed.set(Some(Failure::NoGpu));
             }
         }
     }
@@ -124,7 +140,7 @@ impl GalaxyView {
             }
             Err(e) => {
                 eprintln!("galaxy: {e}");
-                self.hud.failed.set(true);
+                self.hud.failed.set(Some(Failure::NoGpu));
             }
         }
     }
@@ -235,7 +251,7 @@ pub fn root() -> impl Piece {
         fps: Signal::new(0),
         idle: Signal::new(false),
         paused: Signal::new(false),
-        failed: Signal::new(false),
+        failed: Signal::new(None),
     };
     let count = Signal::new(FIRST_COUNT);
     let palette = Signal::new(Palette::default());
@@ -302,7 +318,11 @@ pub fn root() -> impl Piece {
     };
     let g = galaxy.clone();
     let toggle = move || {
-        hud.paused.set(!hud.paused.get_untracked());
+        let paused = !hud.paused.get_untracked();
+        hud.paused.set(paused);
+        // Paused means no frames from here, which is also true of a surface that never drew
+        // (no GPU). A frame that still runs while something animates clears it again.
+        hud.idle.set(paused);
         g.request_redraw();
     };
     let g = galaxy.clone();
@@ -376,6 +396,9 @@ pub fn root() -> impl Piece {
         gpu_surface(&galaxy)
             .id(id!(demo_piece))
             .a11y(|a| a.label(res::str::demo_surface_label()))
+            // Behind the surface: what shows where nothing drew, as on a browser's transparent
+            // canvas without WebGPU, and what keeps the no-GPU message legible.
+            .background(Color::BLACK)
             .overlay_aligned(
                 Alignment::BottomLeading,
                 label(if MOBILE {
@@ -394,11 +417,14 @@ pub fn root() -> impl Piece {
             .overlay_aligned(
                 Alignment::Center,
                 when(
-                    move || hud.failed.get(),
-                    || {
-                        label(res::str::demo_no_gpu())
-                            .color(Color::WHITE)
-                            .id(id!(demo_no_gpu))
+                    move || hud.failed.get().is_some(),
+                    move || {
+                        label(move || match hud.failed.get() {
+                            Some(Failure::NoCompute) => res::str::demo_no_compute(),
+                            _ => res::str::demo_no_gpu(),
+                        })
+                        .color(Color::WHITE)
+                        .id(id!(demo_no_gpu))
                     },
                 ),
             )

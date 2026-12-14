@@ -157,6 +157,17 @@ fn star_buffer(gpu: &Gpu, count: u32) -> wgpu::Buffer {
 }
 
 impl Galaxy {
+    /// Whether `gpu` can run the galaxy: its compute passes, and the two storage buffers (stars
+    /// and light) they bind. An OpenGL ES 3.0 device, the Android emulator's on a runner without a
+    /// GPU, has no compute shaders.
+    pub fn supported(gpu: &Gpu) -> bool {
+        gpu.adapter
+            .get_downlevel_capabilities()
+            .flags
+            .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)
+            && gpu.device.limits().max_storage_buffers_per_shader_stage >= 2
+    }
+
     /// A galaxy of `count` stars that draws into textures of `format`.
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, count: u32) -> Self {
         let device = &gpu.device;
@@ -396,8 +407,8 @@ impl Galaxy {
         self.accum = None;
         let light = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("galaxy light"),
-            // Three fixed-point channels per pixel.
-            size: u64::from(width) * u64::from(height) * 12,
+            // Three fixed-point channels per pixel, padded to four (galaxy.wgsl's `Light`).
+            size: u64::from(width) * u64::from(height) * 16,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });

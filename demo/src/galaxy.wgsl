@@ -47,9 +47,17 @@ struct Params {
 
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read_write> stars: array<Particle>;
-// This frame's starlight, three fixed-point channels per pixel, summed with atomics.
-@group(0) @binding(2) var<storage, read_write> light: array<atomic<u32>>;
-@group(1) @binding(0) var<storage, read> light_in: array<u32>;
+// This frame's starlight, three fixed-point channels per pixel, summed with atomics. A fourth,
+// unused channel pads each pixel to 16 bytes, the element size OpenGL ES devices without
+// unaligned buffer bindings require.
+struct Light {
+    r: atomic<u32>,
+    g: atomic<u32>,
+    b: atomic<u32>,
+    pad: u32,
+}
+@group(0) @binding(2) var<storage, read_write> light: array<Light>;
+@group(1) @binding(0) var<storage, read> light_in: array<vec4<u32>>;
 @group(1) @binding(1) var accum: texture_2d<f32>;
 
 // The fixed-point scale of `light`.
@@ -221,10 +229,10 @@ fn deposit(px: vec2<i32>, c: vec3<f32>) {
     if q.r + q.g + q.b == 0u {
         return;
     }
-    let i = u32(px.y * size.x + px.x) * 3u;
-    atomicAdd(&light[i], q.r);
-    atomicAdd(&light[i + 1u], q.g);
-    atomicAdd(&light[i + 2u], q.b);
+    let i = u32(px.y * size.x + px.x);
+    atomicAdd(&light[i].r, q.r);
+    atomicAdd(&light[i].g, q.g);
+    atomicAdd(&light[i].b, q.b);
 }
 
 @compute @workgroup_size(256)
@@ -293,8 +301,8 @@ fn screen_vs(@builtin(vertex_index) v: u32) -> ScreenOut {
 @fragment
 fn resolve_fs(in: ScreenOut) -> @location(0) vec4<f32> {
     let p = vec2<i32>(in.clip.xy);
-    let i = u32(p.y * i32(P.view.x) + p.x) * 3u;
-    let c = vec3<f32>(f32(light_in[i]), f32(light_in[i + 1u]), f32(light_in[i + 2u]));
+    let i = u32(p.y * i32(P.view.x) + p.x);
+    let c = vec3<f32>(light_in[i].rgb);
     return vec4<f32>(c / FIXED, 1.0);
 }
 

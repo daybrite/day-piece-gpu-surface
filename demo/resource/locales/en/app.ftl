@@ -18,3 +18,4 @@ demo_hint_touch = Drag to orbit · Pinch to zoom · Tap for a shockwave · Hold 
 demo_hint = Drag to orbit · Scroll to zoom · Click for a shockwave · Right-drag to pull stars · WASD to fly · Space to pause
 demo_surface_label = A spiral galaxy of stars, simulated on the GPU
 demo_no_gpu = No GPU adapter is available for wgpu.
+demo_no_compute = This GPU cannot run compute shaders, which the galaxy needs.

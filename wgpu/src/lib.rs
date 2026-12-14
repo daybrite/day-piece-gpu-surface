@@ -51,6 +51,10 @@ pub enum Error {
     /// The target is of a kind wgpu cannot draw into on this platform (a headless target, for
     /// one).
     UnsupportedTarget,
+    /// wgpu 31.0.1 cannot open a Metal device in the iOS Simulator: it makes an indirect command
+    /// buffer, which the Simulator refuses by aborting the process. Fixed upstream
+    /// (gfx-rs/wgpu#11209), and refused here until a release carries the fix.
+    Simulator,
 }
 
 impl fmt::Display for Error {
@@ -60,6 +64,9 @@ impl fmt::Display for Error {
             Error::Device(e) => write!(f, "no GPU device: {e}"),
             Error::Surface(e) => write!(f, "no surface: {e}"),
             Error::UnsupportedTarget => f.write_str("wgpu cannot draw into this surface target"),
+            Error::Simulator => {
+                f.write_str("wgpu 31.0.1 cannot open a device in the iOS Simulator")
+            }
         }
     }
 }
@@ -134,18 +141,41 @@ impl Gpu {
     ///
     /// # Errors
     ///
-    /// Fails when no adapter matches, or the adapter cannot meet the features and limits.
+    /// Fails when no adapter matches, or the adapter cannot meet the features and limits. In
+    /// the iOS Simulator it fails with [`Error::Simulator`], where opening the device would
+    /// abort the app.
     pub async fn request(options: GpuOptions) -> Result<Self, Error> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: options.power,
-                compatible_surface: None,
-                ..Default::default()
-            })
+        // TODO: remove once a wgpu release carries gfx-rs/wgpu#11209 (backport: #11365).
+        if cfg!(all(target_os = "ios", target_abi = "sim")) {
+            return Err(Error::Simulator);
+        }
+        let adapter_options = wgpu::RequestAdapterOptions {
+            power_preference: options.power,
+            compatible_surface: None,
+            ..Default::default()
+        };
+        let descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env;
+        let enabled = descriptor().backends;
+        let mut instance = wgpu::Instance::new(descriptor());
+        let mut adapter = instance
+            .request_adapter(&adapter_options)
             .await
             .map_err(Error::Adapter)?;
+        // An instance makes a surface on every backend it enabled, and on Android the first one
+        // to connect to the window keeps it: a Vulkan surface left the emulator's OpenGL ES
+        // adapter unable to make its own (EGL `BadAlloc`). An instance with only the chosen
+        // adapter's backend makes only the surface that adapter draws into.
+        let backend = wgpu::Backends::from(adapter.get_info().backend);
+        if enabled != backend {
+            instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+                backends: backend,
+                ..descriptor()
+            });
+            adapter = instance
+                .request_adapter(&adapter_options)
+                .await
+                .map_err(Error::Adapter)?;
+        }
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("day-piece-gpu-surface"),
