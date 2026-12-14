@@ -1,0 +1,29 @@
+# The demo's walkthrough (https://daybrite.dev/docs/how-to/dayscript):
+#
+#     day launch -t macos-appkit --script dayscript/demo.yaml
+flow:
+  - wait_for: { id: demo_piece }
+  - assert_text: { id: demo_title, text: "Galaxy" }
+  # Let the galaxy run for a while, so the screenshot shows motion trails and the frame rate.
+  - pause: { secs: 2.5 }
+  - screenshot: nebula
+  # Four million stars, in the Ember palette, at four times the speed.
+  - select: { id: demo_count, index: 2 }
+  - select: { id: demo_palette, index: 1 }
+  - set_value: { id: demo_speed, value: 3 }
+  - pause: { secs: 2.5 }
+  - screenshot: ember-4m
+  # Pausing stops the frames: the stats say so, and the native button flips to Resume.
+  - tap: { id: demo_pause }
+  - pause: { secs: 0.5 }
+  - assert_text: { id: demo_stats, text: "Paused, no frames · 4,194,304 stars" }
+  - assert_text: { id: demo_pause, text: "Resume" }
+  - screenshot: paused
+  - tap: { id: demo_pause }
+  - assert_text: { id: demo_pause, text: "Pause" }
+  # Aurora, at a quarter of a million stars.
+  - select: { id: demo_count, index: 0 }
+  - select: { id: demo_palette, index: 2 }
+  - set_value: { id: demo_speed, value: 1 }
+  - pause: { secs: 2.5 }
+  - screenshot: aurora

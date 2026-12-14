@@ -1,0 +1,20 @@
+# The Day project manifest: https://daybrite.dev/docs/reference/cli#the-conventional-project
+# `name` and `version` come from Cargo.toml.
+schema = 1
+
+[app]
+id = "dev.daybrite.gpusurface.demo"
+title = "Galaxy"
+build = 1
+targets = ["macos-appkit", "ios-uikit", "android-material", "windows-winui", "harmony-arkui", "macos-qt", "macos-gtk", "linux-gtk", "linux-qt", "web-dom"]
+
+# The window's size and minimum size in points, for every platform with resizable windows.
+[window]
+width = 1180
+height = 760
+min_width = 720
+min_height = 480
+
+# Report which element ids the dayscripts reach: https://daybrite.dev/docs/how-to/dayscript
+[dayscript.coverage]
+enabled = true
