@@ -5,11 +5,11 @@
 //! with wgpu into any texture view, and [`Controls`] turns the surface's raw input into a camera,
 //! a gravity well and shockwaves, the way a game's input layer would.
 
+use crate::{Gpu, wgpu};
 use day_piece_gpu_surface::{
     InputEvent, InputState, KeyCode, Modifiers, MouseButton, Point, ScrollDelta, SurfaceSize,
     TouchPhase,
 };
-use day_piece_gpu_surface_wgpu::{Gpu, wgpu};
 use std::time::Duration;
 
 /// The star counts the demo offers.
@@ -1263,7 +1263,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         encoder.copy_texture_to_buffer(
             target.as_image_copy(),
             wgpu::TexelCopyBufferInfo {

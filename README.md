@@ -35,8 +35,10 @@ so the companion crate asks Day's web build for it: `day build -t web-dom` runs 
 
 - `day-piece-gpu-surface` is the piece: the surface, frame pacing, input, and lifecycle. It does
   not depend on any GPU library.
-- `day-piece-gpu-surface-wgpu` (in `wgpu/`) adds a shared wgpu device (`Gpu`) and a swap chain
+- `day-piece-gpu-surface-wgpu` (in `crates/wgpu/`) adds a shared wgpu device (`Gpu`) and a swap chain
   per surface (`WgpuSurface`) that handles lost and outdated surfaces for you.
+  Enable its optional `galaxy` feature to mount `day_piece_gpu_surface_wgpu::galaxy_page()`,
+  the interactive page shared by the [Galaxy demo](demo/) and Day-Showcase.
 
 ```toml
 [dependencies]

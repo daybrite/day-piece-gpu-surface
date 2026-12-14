@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 The demo app for [`day-piece-gpu-surface`](..): a spiral galaxy of up to 4,194,304 stars,
 simulated and drawn on the GPU every frame, inside a Day window with native controls around it.
-It depends on the piece by path, so it always builds the code beside it.
+The app mounts the same [Galaxy page](../crates/wgpu/src/galaxy/mod.rs) as Day-Showcase.
 
 ## Run it
 
@@ -70,8 +70,8 @@ time, start bright and blue on an arm that turns as one pattern, and dim and red
 drift away; then they are born again. With plain orbits the faster inner stars wind the arms
 into rings within seconds.
 
-`src/galaxy.rs` and `src/galaxy.wgsl` hold the renderer and the camera controls and use no Day
-APIs. `src/lib.rs` is the Day page and the `SurfaceHandler` that connects the two.
+[The renderer and camera controls](../crates/wgpu/src/galaxy/renderer.rs) run the [GPU shader](../crates/wgpu/src/galaxy/galaxy.wgsl).
+[The shared Day page](../crates/wgpu/src/galaxy/mod.rs) connects them to the native surface and controls through `SurfaceHandler`.
 
 ## Numbers
 

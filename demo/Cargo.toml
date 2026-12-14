@@ -24,10 +24,7 @@ name = "dayapp"
 
 [dependencies]
 day = { package = "day-app", version = "0.*" }
-day-piece-gpu-surface = { version = "0.*", path = ".." }
-day-piece-gpu-surface-wgpu = { version = "0.*", path = "../wgpu" }
-# For `lifecycle::resident_memory`, the process footprint the memory label shows.
-day-core = { version = "0.*" }
+day-piece-gpu-surface-wgpu = { version = "0.*", path = "../crates/wgpu", features = ["galaxy"] }
 
 [build-dependencies]
 day-build = { version = "0.*" }

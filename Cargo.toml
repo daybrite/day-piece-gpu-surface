@@ -10,7 +10,7 @@ keywords = ["day", "gpu", "metal", "wgpu", "gamedev"]
 categories = ["gui", "graphics", "game-development"]
 
 [workspace]
-members = [".", "wgpu"]
+members = [".", "crates/wgpu"]
 exclude = ["demo"]
 resolver = "2"
 

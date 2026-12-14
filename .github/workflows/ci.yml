@@ -37,6 +37,7 @@ jobs:
     secrets: inherit
     with:
       day-main: ${{ inputs.day-main || false }}
+      feature-sets: --workspace --features day-piece-gpu-surface-wgpu/galaxy
       scripts: dayscript/demo.yaml
       themes: light dark
       deploy-web: true

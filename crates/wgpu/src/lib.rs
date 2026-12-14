@@ -39,6 +39,11 @@ use std::fmt;
 
 pub use wgpu;
 
+#[cfg(feature = "galaxy")]
+mod galaxy;
+#[cfg(feature = "galaxy")]
+pub use galaxy::galaxy_page;
+
 /// Why a device or a swap chain could not be made.
 #[derive(Debug)]
 pub enum Error {
