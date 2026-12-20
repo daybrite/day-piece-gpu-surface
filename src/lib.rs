@@ -894,6 +894,19 @@ impl<H: SurfaceHandler> GpuSurface<H> {
         self.shared.settle();
     }
 
+    /// Draw a frame now, in this turn of the UI loop, rather than at the next display frame. For
+    /// a surface whose picture must move in step with Day content over it: a canvas recorded in
+    /// this same turn reaches the screen with the next display frame, and so does a frame drawn
+    /// here, where [`GpuSurface::request_redraw`] would show it one display frame later.
+    ///
+    /// Falls back to [`GpuSurface::request_redraw`] when no native surface is attached yet, or
+    /// when the handler is already drawing. The frame's [`FrameTiming::target_timestamp`] is
+    /// `None`, and its delta is measured on [`day_core::frame::now_secs`], so it can differ a
+    /// little from what display frames report.
+    pub fn redraw_now(&self) {
+        self.shared.redraw_now();
+    }
+
     /// Whether input on the surface asks for a frame (the default). Turn it off for a surface
     /// that redraws on its own schedule.
     pub fn wake_on_input(&self, wake: bool) {
@@ -959,6 +972,8 @@ struct State {
     /// The frame subscription is running (not paused).
     running: bool,
     index: u64,
+    /// When the last frame drawn through [`GpuSurface::redraw_now`] started.
+    last_now: Option<Duration>,
 }
 
 impl Drop for Shared {
@@ -1092,6 +1107,59 @@ impl Shared {
         } else {
             s.running = false;
             ControlFlow::Break(())
+        }
+    }
+
+    /// Draw a frame at once, outside the frame clock; see [`GpuSurface::redraw_now`].
+    fn redraw_now(self: &Rc<Self>) {
+        let mut s = self.state.borrow_mut();
+        let size = match (s.attached, s.pending_attach, s.in_frame, s.size) {
+            (true, false, false, Some(size)) if !size.is_empty() => size,
+            _ => {
+                drop(s);
+                self.settle();
+                return;
+            }
+        };
+        let Ok(mut handler) = self.handler.try_borrow_mut() else {
+            drop(s);
+            self.settle();
+            return;
+        };
+        let now = Duration::from_secs_f64(day_core::frame::now_secs().max(0.0));
+        let delta = s
+            .last_now
+            .map_or(Duration::ZERO, |last| now.saturating_sub(last))
+            .min(Duration::from_millis(250));
+        s.last_now = Some(now);
+        let resized = std::mem::take(&mut s.resized);
+        let mut events = std::mem::take(&mut s.spare);
+        std::mem::swap(&mut events, &mut s.events);
+        let input = s.input.clone();
+        let timing = FrameTiming {
+            timestamp: now,
+            delta,
+            target_timestamp: None,
+            index: s.index,
+        };
+        s.index += 1;
+        s.in_frame = true;
+        drop(s);
+
+        if resized {
+            handler.resize(size);
+        }
+        let redraw = handler.frame(&mut Frame::new(timing, size, &events, &input));
+        drop(handler);
+
+        let mut s = self.state.borrow_mut();
+        s.in_frame = false;
+        events.clear();
+        s.spare = events;
+        let again = std::mem::take(&mut s.again) || (s.wake_on_input && !s.events.is_empty());
+        drop(s);
+        if redraw == Redraw::Continue || again {
+            self.settle();
         }
     }
 
@@ -1362,6 +1430,52 @@ mod tests {
         probe.advance(100);
         assert_eq!(log.borrow().last().map(String::as_str), Some("detach"));
         assert!(!surface.is_attached());
+    }
+
+    /// `redraw_now` draws at once once a surface is attached, with the input gathered since the
+    /// last frame, and asks for a display frame instead while there is nothing to draw into.
+    #[test]
+    fn redraw_now_draws_in_this_turn_once_attached() {
+        let (mock, probe) = day_mock::MockToolkit::new_with_manual_clock();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let surface = GpuSurface::new(Recorder(log.clone()));
+        surface.wake_on_input(false);
+        let shown = surface.clone();
+        day_core::launch_with(
+            mock,
+            day_spec::WindowOptions::default().size(400.0, 300.0),
+            move || day_core::AnyPiece::new(gpu_surface(&shown)),
+        );
+        let id = surface.shared.id;
+
+        // Nothing attached: nothing draws now, and nothing is lost either.
+        surface.redraw_now();
+        assert!(log.borrow().is_empty());
+
+        host::attach(id, 1, SurfaceTarget::Headless, size(800, 600));
+        probe.advance(17);
+        assert_eq!(*log.borrow(), ["attach 800x600", "frame 0"]);
+
+        // Attached: the frame runs before `redraw_now` returns, with the events so far.
+        host::input(id, InputEvent::Focus(true));
+        surface.redraw_now();
+        assert_eq!(log.borrow().last().map(String::as_str), Some("frame 1"));
+        let frames = log.borrow().len();
+        probe.advance(100);
+        assert_eq!(
+            log.borrow().len(),
+            frames,
+            "a waiting handler gets no display frames"
+        );
+
+        // A resize still reaches the handler before the frame.
+        day_core::with_tree(|_| host::resize(id, 1, size(1000, 600)));
+        surface.redraw_now();
+        assert_eq!(
+            log.borrow()[frames..],
+            ["resize 1000x600", "frame 0"],
+            "the resize, then the frame"
+        );
     }
 
     #[test]

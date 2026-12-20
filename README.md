@@ -133,6 +133,13 @@ decides what happens next:
 surface size in pixels and points, the input events since the last frame, and the input state
 after them. Code outside the handler reaches it through `GpuSurface::with`.
 
+`GpuSurface::redraw_now` draws a frame at once, in the current turn of the UI loop, rather
+than at the next display frame. Use it when the surface's picture must move in step with Day
+content drawn over it: a canvas recorded in the same turn reaches the screen with the next
+display frame, and so does a frame drawn this way, where `request_redraw` would show it one
+display frame later. It falls back to `request_redraw` until a surface is attached, and while
+the handler is already drawing.
+
 `attach` is called on the next turn of the UI loop once the native surface exists and has a
 size, because toolkits report that from inside their layout passes. On Android and HarmonyOS
 the surface goes away when the app moves to the background, and on a foldable when the app
